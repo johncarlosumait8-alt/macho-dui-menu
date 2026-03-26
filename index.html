@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hazetomika Menu</title>
+  <style>
+    :root {
+      --panel: rgba(10, 12, 20, 0.97);
+      --panel2: rgba(15, 18, 28, 0.98);
+      --accent: #00ff9d;
+      --accent-dark: #00cc7a;
+      --text: #e8f0ff;
+      --muted: #8899aa;
+      --row: rgba(25, 30, 42, 0.9);
+      --row-hover: rgba(35, 42, 58, 0.95);
+      --row-active: rgba(0, 255, 157, 0.16);
+      --w: 400px;
+      --r: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    body {
+      background: transparent;
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .dock {
+      position: fixed;
+      right: 50px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: var(--w);
+      border-radius: var(--r);
+      background: var(--panel);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+      border: 1px solid rgba(0, 255, 157, 0.2);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .header {
+      height: 120px;
+      background: #0a0c12;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .banner {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: brightness(0.85) contrast(1.1);
+    }
+
+    .list {
+      background: var(--panel2);
+      padding: 14px 12px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    .row {
+      height: 42px;
+      line-height: 42px;
+      padding: 0 18px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: var(--row);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .row:last-child { margin-bottom: 0; }
+
+    .row:hover {
+      background: var(--row-hover);
+      transform: translateX(4px);
+    }
+
+    .row.active {
+      background: var(--row-active);
+      border: 1px solid var(--accent);
+      box-shadow: 0 0 15px rgba(0, 255, 157, 0.35);
+      transform: translateX(6px);
+    }
+
+    .label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hint { color: var(--muted); font-size: 13.5px; font-weight: 400; }
+
+    /* Submenu Overlay */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 10, 18, 0.98);
+      transform: translateX(100%);
+      transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .overlay.open {
+      transform: translateX(0);
+    }
+
+    .ov-head {
+      padding: 18px 20px;
+      background: rgba(0, 0, 0, 0.5);
+      font-weight: 700;
+      font-size: 16px;
+      border-bottom: 1px solid rgba(0, 255, 157, 0.15);
+    }
+
+    /* Scrollbar */
+    .list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .list::-webkit-scrollbar-thumb {
+      background: rgba(0, 255, 157, 0.3);
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="menu" class="dock hidden">
+    <div class="header">
+      <img src="./banner.png?v=4" class="banner" alt="Hazetomika" onerror="this.style.display='none'">
+    </div>
+
+    <div class="list" id="list"></div>
+
+    <!-- Submenu -->
+    <div class="overlay" id="overlay">
+      <div class="ov-head" id="ovTitle">Submenu</div>
+      <div class="list" id="subList"></div>
+    </div>
+  </div>
+
+  <script>
+    let state = {
+      items: [],
+      index: 0,
+      submenuOpen: false,
+      submenuItems: [],
+      submenuIndex: 0
+    };
+
+    const menuEl = document.getElementById('menu');
+    const listEl = document.getElementById('list');
+    const overlayEl = document.getElementById('overlay');
+    const ovTitleEl = document.getElementById('ovTitle');
+    const subListEl = document.getElementById('subList');
+
+    function renderList(items, container, activeIndex) {
+      container.innerHTML = '';
+      items.forEach((item, i) => {
+        const row = document.createElement('div');
+        row.className = `row ${i === activeIndex ? 'active' : ''}`;
+        row.innerHTML = `
+          <div class="label">${item.label}</div>
+          <div class="hint">${item.hint || (item.hasSub ? '›' : '')}</div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function render() {
+      renderList(state.items, listEl, state.index);
+      
+      if (state.submenuOpen && state.submenuItems.length > 0) {
+        renderList(state.submenuItems, subListEl, state.submenuIndex);
+      }
+    }
+
+    function show() { menuEl.classList.remove('hidden'); }
+    function hide() { menuEl.classList.add('hidden'); }
+
+    function move(delta) {
+      if (state.submenuOpen) {
+        const max = state.submenuItems.length - 1;
+        state.submenuIndex = Math.min(max, Math.max(0, state.submenuIndex + delta));
+      } else {
+        const max = state.items.length - 1;
+        state.index = Math.min(max, Math.max(0, state.index + delta));
+      }
+      render();
+    }
+
+    function openSub() {
+      const item = state.items[state.index];
+      if (!item || !item.hasSub) return;
+
+      state.submenuOpen = true;
+      ovTitleEl.textContent = item.label;
+      // For now we can add dummy submenu items. You can expand this later.
+      state.submenuItems = [
+        {label: "Option 1", hint: "ON"},
+        {label: "Option 2", hint: ""},
+        {label: "Option 3", hint: "›"},
+        {label: "Option 4", hint: "OFF"}
+      ];
+      state.submenuIndex = 0;
+      overlayEl.classList.add('open');
+      render();
+    }
+
+    function closeSub() {
+      if (!state.submenuOpen) return;
+      state.submenuOpen = false;
+      overlayEl.classList.remove('open');
+      render();
+    }
+
+    function confirm() {
+      if (state.submenuOpen) {
+        console.log("Confirmed submenu item:", state.submenuItems[state.submenuIndex]);
+        // Add your action logic here
+      } else {
+        const item = state.items[state.index];
+        if (item && item.hasSub) {
+          openSub();
+        } else {
+          console.log("Confirmed:", item?.label);
+        }
+      }
+    }
+
+    window.addEventListener('message', (event) => {
+      const d = event.data || {};
+
+      switch(d.type) {
+        case 'show':
+          show();
+          break;
+        case 'hide':
+          hide();
+          break;
+        case 'init':
+          if (Array.isArray(d.items)) state.items = d.items;
+          state.index = typeof d.index === 'number' ? d.index : 0;
+          state.submenuOpen = false;
+          render();
+          show();
+          break;
+        case 'move':
+          if (typeof d.delta === 'number') move(d.delta);
+          break;
+        case 'openSub':
+          openSub();
+          break;
+        case 'closeSub':
+          closeSub();
+          break;
+        case 'confirm':
+          confirm();
+          break;
+      }
+    });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
